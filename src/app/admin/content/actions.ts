@@ -1,0 +1,19 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { requireManager } from "@/lib/auth";
+
+const faqSchema=z.object({question:z.string().trim().min(5).max(250),answer:z.string().trim().min(5).max(3000),is_published:z.boolean()});
+const testimonialSchema=z.object({customer_name:z.string().trim().min(2).max(100),content:z.string().trim().min(5).max(2000),role_label:z.string().trim().max(120).optional(),rating:z.number().int().min(1).max(5).nullable(),is_published:z.boolean()});
+
+function refresh(){revalidatePath("/");revalidatePath("/faqs");revalidatePath("/testimonials");}
+
+export async function createFaq(formData:FormData){const {supabase,tenant}=await requireManager();const parsed=faqSchema.safeParse({question:formData.get("question"),answer:formData.get("answer"),is_published:formData.get("is_published")==="on"});if(!parsed.success)redirect(`/admin/content?error=${encodeURIComponent(parsed.error.issues[0]?.message||"Invalid FAQ")}`);const {error}=await supabase.from("faqs").insert({...parsed.data,tenant_id:tenant.id});if(error)redirect(`/admin/content?error=${encodeURIComponent(error.message)}`);refresh();redirect("/admin/content?saved=1");}
+export async function updateFaq(id:string,formData:FormData){const {supabase,tenant}=await requireManager();const parsed=faqSchema.safeParse({question:formData.get("question"),answer:formData.get("answer"),is_published:formData.get("is_published")==="on"});if(!parsed.success)redirect(`/admin/content?error=${encodeURIComponent(parsed.error.issues[0]?.message||"Invalid FAQ")}`);const {error}=await supabase.from("faqs").update(parsed.data).eq("id",id).eq("tenant_id",tenant.id);if(error)redirect(`/admin/content?error=${encodeURIComponent(error.message)}`);refresh();redirect("/admin/content?saved=1");}
+export async function deleteFaq(id:string){const {supabase,tenant}=await requireManager();const {error}=await supabase.from("faqs").delete().eq("id",id).eq("tenant_id",tenant.id);if(error)throw new Error("Unable to delete FAQ.");refresh();}
+
+export async function createTestimonial(formData:FormData){const {supabase,tenant}=await requireManager();const ratingValue=String(formData.get("rating")||"");const parsed=testimonialSchema.safeParse({customer_name:formData.get("customer_name"),content:formData.get("content"),role_label:formData.get("role_label"),rating:ratingValue?Number(ratingValue):null,is_published:formData.get("is_published")==="on"});if(!parsed.success)redirect(`/admin/content?error=${encodeURIComponent(parsed.error.issues[0]?.message||"Invalid testimonial")}`);const {error}=await supabase.from("testimonials").insert({...parsed.data,tenant_id:tenant.id});if(error)redirect(`/admin/content?error=${encodeURIComponent(error.message)}`);refresh();redirect("/admin/content?saved=1");}
+export async function updateTestimonial(id:string,formData:FormData){const {supabase,tenant}=await requireManager();const ratingValue=String(formData.get("rating")||"");const parsed=testimonialSchema.safeParse({customer_name:formData.get("customer_name"),content:formData.get("content"),role_label:formData.get("role_label"),rating:ratingValue?Number(ratingValue):null,is_published:formData.get("is_published")==="on"});if(!parsed.success)redirect(`/admin/content?error=${encodeURIComponent(parsed.error.issues[0]?.message||"Invalid testimonial")}`);const {error}=await supabase.from("testimonials").update(parsed.data).eq("id",id).eq("tenant_id",tenant.id);if(error)redirect(`/admin/content?error=${encodeURIComponent(error.message)}`);refresh();redirect("/admin/content?saved=1");}
+export async function deleteTestimonial(id:string){const {supabase,tenant}=await requireManager();const {error}=await supabase.from("testimonials").delete().eq("id",id).eq("tenant_id",tenant.id);if(error)throw new Error("Unable to delete testimonial.");refresh();}
