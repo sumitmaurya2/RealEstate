@@ -116,21 +116,48 @@ export const getPublicTenant = cache(async (): Promise<Tenant | null> => {
   }
 });
 
-export async function requireTenantMembership(allowedRoles?: string[]) {
-  const supabase = await createClient();
-  const { data: { user }, error: userError } = await supabase.auth.getUser();
-  if (userError || !user) return { supabase, user: null, tenant: null, membership: null };
+type TenantMembership = {
+  tenant_id: string;
+  user_id: string;
+  role: string;
+  is_active: boolean;
+};
 
-  const tenant = await findTenantByRequest(supabase, false);
+type AuthenticatedUser = NonNullable<
+  Awaited<ReturnType<ServerSupabase["auth"]["getUser"]>>["data"]["user"]
+>;
+
+type TenantMembershipContext = {
+  supabase: ServerSupabase;
+  user: AuthenticatedUser | null;
+  tenant: Tenant | null;
+  membership: TenantMembership | null;
+};
+
+export async function requireTenantMembership(
+  allowedRoles?: string[],
+): Promise<TenantMembershipContext> {
+  const supabase = await createClient();
+  const { data, error: userError } = await supabase.auth.getUser();
+  const user = data.user;
+
+  if (userError || !user) {
+    return { supabase, user: null, tenant: null, membership: null };
+  }
+
+  const tenantResult = await findTenantByRequest(supabase, false);
+  const tenant: Tenant | null = tenantResult as Tenant | null;
   if (!tenant) return { supabase, user, tenant: null, membership: null };
 
-  const { data: membership } = await supabase
+  const { data: membershipData } = await supabase
     .from("tenant_memberships")
     .select("tenant_id,user_id,role,is_active")
     .eq("tenant_id", tenant.id)
     .eq("user_id", user.id)
     .eq("is_active", true)
     .maybeSingle();
+
+  const membership = membershipData as TenantMembership | null;
 
   if (!membership || (allowedRoles && !allowedRoles.includes(membership.role))) {
     return { supabase, user, tenant, membership: null };
