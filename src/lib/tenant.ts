@@ -63,19 +63,36 @@ async function getRequestTenantSelector(): Promise<RequestTenantSelector> {
   };
 }
 
-async function findTenantByRequest(supabase: ServerSupabase, fields: string, publicOnly: boolean) {
+async function findTenantByRequest(supabase: ServerSupabase, publicOnly: boolean): Promise<Tenant | null> {
   const selector = await getRequestTenantSelector();
-  const lookup = async (column: "custom_domain" | "slug", value: string) => {
+
+  const lookup = async (column: "custom_domain" | "slug", value: string): Promise<Tenant | null> => {
     if (!value) return null;
-    let query = supabase.from("tenants").select(fields).eq(column, value);
+
+    if (publicOnly) {
+      let query = supabase.from("tenants")
+        .select("id,name,slug,custom_domain,custom_domain_verified_at,logo_url,phone,email,address,timezone,website_settings,seo_settings")
+        .eq(column, value);
+      if (column === "custom_domain") query = query.not("custom_domain_verified_at", "is", null);
+      const { data, error } = await query
+        .eq("is_active", true)
+        .eq("website_enabled", true)
+        .maybeSingle();
+      if (error) {
+        console.error(`Tenant lookup by ${column} failed`, error.message);
+        return null;
+      }
+      return data as unknown as Tenant | null;
+    }
+
+    let query = supabase.from("tenants").select("*").eq(column, value);
     if (column === "custom_domain") query = query.not("custom_domain_verified_at", "is", null);
-    if (publicOnly) query = query.eq("is_active", true).eq("website_enabled", true);
     const { data, error } = await query.maybeSingle();
     if (error) {
       console.error(`Tenant lookup by ${column} failed`, error.message);
       return null;
     }
-    return data;
+    return data as unknown as Tenant | null;
   };
 
   // Exact custom-domain mapping takes precedence over subdomain and development fallback.
@@ -91,11 +108,7 @@ async function findTenantByRequest(supabase: ServerSupabase, fields: string, pub
 export const getPublicTenant = cache(async (): Promise<Tenant | null> => {
   try {
     const supabase = await createClient();
-    const tenant = await findTenantByRequest(
-      supabase,
-      "id,name,slug,custom_domain,custom_domain_verified_at,logo_url,phone,email,address,timezone,website_settings,seo_settings",
-      true,
-    );
+    const tenant = await findTenantByRequest(supabase, true);
     return tenant as Tenant | null;
   } catch (error) {
     console.error("Tenant configuration unavailable", error);
@@ -108,7 +121,7 @@ export async function requireTenantMembership(allowedRoles?: string[]) {
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) return { supabase, user: null, tenant: null, membership: null };
 
-  const tenant = await findTenantByRequest(supabase, "*", false);
+  const tenant = await findTenantByRequest(supabase, false);
   if (!tenant) return { supabase, user, tenant: null, membership: null };
 
   const { data: membership } = await supabase
