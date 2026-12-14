@@ -1,8 +1,11 @@
 {
-  "crons": [
-    {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "process-automations": {
+      "schedule": "*/15 * * * *",
       "path": "/api/cron/process-automations",
-      "schedule": "*/5 * * * *"
+      "requestMethod": "GET",
+      "timezone": "Asia/Kolkata"
     }
-  ]
+  }
 }
